@@ -67,3 +67,67 @@ public sealed class OpcUaMappingAttribute(int nodeId) : Attribute
 /// with no matching built-in primitive size, e.g. a 96-bit chip UID as three uint words).</summary>
 [AttributeUsage(AttributeTargets.Enum | AttributeTargets.Struct)]
 public sealed class ModbusTypeAttribute : Attribute;
+
+// ---- BACnet (rtoos rtos/bacnet: register_map_bacnet.hpp) -----------------------------------------
+
+/// <summary>The BACnet object types a register can be (ANSI/ASHRAE 135 Clause 12). Outputs
+/// (AnalogOutput, BinaryOutput, MultiStateOutput) are commandable (priority array) and need a
+/// ReadWrite register; Values of ReadWrite registers are written directly.</summary>
+public enum BacnetObjectType
+{
+    AnalogInput, AnalogOutput, AnalogValue,
+    BinaryInput, BinaryOutput, BinaryValue,
+    MultiStateInput, MultiStateOutput, MultiStateValue,
+}
+
+/// <summary>Exposes the register as a BACnet object (opt-in: only annotated registers become
+/// objects). Present_Value: analog = raw * Scale + Offset (REAL, in <see cref="Units"/>),
+/// binary = raw != 0, multi-state = state n (1..States.Length) for raw StateValues[n-1] (default
+/// n-1). Min/Max of the register bound the analog value. FaultRegister: the name of another
+/// register of the schema whose value != 0 sets Reliability (FaultReliability, default NoSensor).</summary>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class BacnetObjectAttribute(BacnetObjectType type, int instance) : Attribute
+{
+    public BacnetObjectType Type { get; } = type;
+    public int Instance { get; } = instance;
+    public string? Name { get; init; }             // Object_Name (default: the field name)
+    public string? Units { get; init; }            // BACnetEngineeringUnits, rtos::bacnet::Units name ("DegreesCelsius")
+    public double Scale { get; init; } = 1;
+    public double Offset { get; init; }
+    public double CovIncrement { get; init; } = 1;
+    public double RelinquishDefault { get; init; }  // outputs: engineering value, 0/1, state number
+    public string[]? States { get; init; }
+    public int[]? StateValues { get; init; }
+    public string? ActiveText { get; init; }
+    public string? InactiveText { get; init; }
+    public string? FaultRegister { get; init; }
+    public string? FaultReliability { get; init; }  // rtos::bacnet::Reliability name, default "NoSensor"
+}
+
+/// <summary>Intrinsic reporting of a BACnet object (13.3): analog OUT_OF_RANGE with
+/// HighLimit/LowLimit (each only if given), Deadband; binary CHANGE_OF_STATE at AlarmValue (0/1);
+/// multi-state CHANGE_OF_STATE at the states AlarmStates (1-based). Notifications go to the
+/// recipients of Notification Class <c>notificationClass</c> (defined in the firmware).</summary>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class BacnetAlarmAttribute(int notificationClass) : Attribute
+{
+    public int NotificationClass { get; } = notificationClass;
+    public double HighLimit { get; init; }
+    public double LowLimit { get; init; }
+    public double Deadband { get; init; }
+    public int TimeDelay { get; init; }      // seconds
+    public int AlarmValue { get; init; } = 1;
+    public int[]? AlarmStates { get; init; }
+    public bool Event { get; init; }         // Notify_Type EVENT instead of ALARM
+}
+
+/// <summary>A polled Trend Log (12.25) of the object's Present_Value: every IntervalS seconds into
+/// a ring buffer of Records records.</summary>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class BacnetTrendAttribute(int instance) : Attribute
+{
+    public int Instance { get; } = instance;
+    public string? Name { get; init; }
+    public int IntervalS { get; init; } = 60;
+    public int Records { get; init; } = 256;
+}

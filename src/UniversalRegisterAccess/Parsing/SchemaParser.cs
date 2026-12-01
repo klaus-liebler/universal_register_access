@@ -205,6 +205,59 @@ public static class SchemaParser
                 ?? throw new SchemaException($"{fieldLabel}: [OpcUaMapping] braucht ein \"NodeId\"-Argument.");
         }
 
+        BacnetObjectDef? bacnet = null;
+        if (fieldDecl.FindAttribute("BacnetObject") is { } bacnetAttr)
+        {
+            var b = AttributeHelpers.ResolveArguments(bacnetAttr, "Type", "Instance");
+            bacnet = new BacnetObjectDef(
+                AttributeHelpers.GetEnumArgument<BacnetObjectType>(b, "Type")
+                    ?? throw new SchemaException($"{fieldLabel}: [BacnetObject] braucht einen Objekttyp."),
+                AttributeHelpers.GetIntArgument(b, "Instance")
+                    ?? throw new SchemaException($"{fieldLabel}: [BacnetObject] braucht eine Instanznummer."),
+                AttributeHelpers.GetStringArgument(b, "Name"),
+                AttributeHelpers.GetStringArgument(b, "Units"),
+                AttributeHelpers.GetDoubleArgument(b, "Scale") ?? 1,
+                AttributeHelpers.GetDoubleArgument(b, "Offset") ?? 0,
+                AttributeHelpers.GetDoubleArgument(b, "CovIncrement") ?? 1,
+                AttributeHelpers.GetDoubleArgument(b, "RelinquishDefault") ?? 0,
+                AttributeHelpers.GetStringArrayArgument(b, "States"),
+                AttributeHelpers.GetIntArrayArgument(b, "StateValues"),
+                AttributeHelpers.GetStringArgument(b, "ActiveText"),
+                AttributeHelpers.GetStringArgument(b, "InactiveText"),
+                AttributeHelpers.GetNameArgument(b, "FaultRegister"),
+                AttributeHelpers.GetStringArgument(b, "FaultReliability"));
+        }
+        BacnetAlarmDef? bacnetAlarm = null;
+        if (fieldDecl.FindAttribute("BacnetAlarm") is { } alarmAttr)
+        {
+            var a = AttributeHelpers.ResolveArguments(alarmAttr, "NotificationClass");
+            bacnetAlarm = new BacnetAlarmDef(
+                AttributeHelpers.GetIntArgument(a, "NotificationClass")
+                    ?? throw new SchemaException($"{fieldLabel}: [BacnetAlarm] braucht eine Notification Class."),
+                AttributeHelpers.GetDoubleArgument(a, "HighLimit"),
+                AttributeHelpers.GetDoubleArgument(a, "LowLimit"),
+                AttributeHelpers.GetDoubleArgument(a, "Deadband") ?? 0,
+                AttributeHelpers.GetIntArgument(a, "TimeDelay") ?? 0,
+                AttributeHelpers.GetIntArgument(a, "AlarmValue") ?? 1,
+                AttributeHelpers.GetIntArrayArgument(a, "AlarmStates"),
+                AttributeHelpers.GetBoolArgument(a, "Event") ?? false);
+        }
+        BacnetTrendDef? bacnetTrend = null;
+        if (fieldDecl.FindAttribute("BacnetTrend") is { } trendAttr)
+        {
+            var t = AttributeHelpers.ResolveArguments(trendAttr, "Instance");
+            bacnetTrend = new BacnetTrendDef(
+                AttributeHelpers.GetIntArgument(t, "Instance")
+                    ?? throw new SchemaException($"{fieldLabel}: [BacnetTrend] braucht eine Instanznummer."),
+                AttributeHelpers.GetStringArgument(t, "Name"),
+                AttributeHelpers.GetIntArgument(t, "IntervalS") ?? 60,
+                AttributeHelpers.GetIntArgument(t, "Records") ?? 256);
+        }
+        if ((bacnetAlarm is not null || bacnetTrend is not null) && bacnet is null)
+        {
+            throw new SchemaException($"{fieldLabel}: [BacnetAlarm]/[BacnetTrend] verlangen [BacnetObject].");
+        }
+
         var type = fieldDecl.Declaration.Type;
         var (valueKind, wordCount, bitfield, structDef) = type switch
         {
@@ -243,6 +296,9 @@ public static class SchemaParser
             Max = max == int.MinValue ? null : max,
             DisplayOverride = display,
             Kind = kind ?? RegisterKind.Output,
+            Bacnet = bacnet,
+            BacnetAlarm = bacnetAlarm,
+            BacnetTrend = bacnetTrend,
         };
     }
 

@@ -29,7 +29,8 @@ public static class SchemaCompiler
     /// parent directories as needed). <paramref name="markdownOutputFilePath"/> optionally adds the
     /// Markdown register overview.</summary>
     public static void Compile(IReadOnlyList<string> sourceFiles, string opcUaRootName, string registerMapCppOutputFilePath, string tsOutputFilePath, string opcUaCppOutputFilePath, string? markdownOutputFilePath = null,
-                               EtherCatOptions? etherCat = null, string? etherCatCppOutputFilePath = null, string? esiOutputFilePath = null)
+                               EtherCatOptions? etherCat = null, string? etherCatCppOutputFilePath = null, string? esiOutputFilePath = null,
+                               string? bacnetCppOutputFilePath = null)
     {
         var regions = SchemaParser.Parse(sourceFiles);
         AddressAssignment.Assign(regions);
@@ -40,6 +41,8 @@ public static class SchemaCompiler
         // EtherCAT (opt-in): the CoE object dictionary for rtoos (register_map_ethercat.hpp)
         if (etherCat is not null && etherCatCppOutputFilePath is not null) WriteFile(etherCatCppOutputFilePath, EtherCatGenerator.Generate(regions, etherCat));
         if (etherCat is not null && esiOutputFilePath is not null) WriteFile(esiOutputFilePath, EtherCatGenerator.GenerateEsi(regions, etherCat));
+        // BACnet (opt-in per register: [BacnetObject]): the objects of rtos::bacnet (register_map_bacnet.hpp)
+        if (bacnetCppOutputFilePath is not null) WriteFile(bacnetCppOutputFilePath, BacnetGenerator.Generate(regions));
     }
 
     private static void WriteFile(string path, string content)

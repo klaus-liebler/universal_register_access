@@ -102,6 +102,71 @@ internal static class AttributeHelpers
         return value;
     }
 
+    // Scale = 0.001, Offset = -40, HighLimit = 85 -- a numeric literal (int or floating point), maybe negative.
+    public static double? GetDoubleArgument(Dictionary<string, ExpressionSyntax> args, string name)
+    {
+        if (!args.TryGetValue(name, out var expr)) return null;
+        return EvaluateDouble(expr, name);
+    }
+
+    public static bool? GetBoolArgument(Dictionary<string, ExpressionSyntax> args, string name)
+    {
+        if (!args.TryGetValue(name, out var expr)) return null;
+        return expr switch
+        {
+            LiteralExpressionSyntax l when l.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.TrueLiteralExpression) => true,
+            LiteralExpressionSyntax l when l.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.FalseLiteralExpression) => false,
+            _ => throw new SchemaException($"UniversalRegisterAccess: Attribut-Argument \"{name}\" muss true oder false sein, war \"{expr}\"."),
+        };
+    }
+
+    // FaultRegister = nameof(Tof1Status) or "Tof1Status": the name of another schema field.
+    public static string? GetNameArgument(Dictionary<string, ExpressionSyntax> args, string name)
+    {
+        if (!args.TryGetValue(name, out var expr)) return null;
+        if (expr is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } inv &&
+            inv.ArgumentList.Arguments.Count == 1)
+        {
+            var arg = inv.ArgumentList.Arguments[0].Expression.ToString();
+            return arg[(arg.LastIndexOf('.') + 1)..];
+        }
+        return GetStringArgument(args, name);
+    }
+
+    // States = new[] { "aus", "an" }, new string[] { ... } or ["aus", "an"].
+    public static IReadOnlyList<string>? GetStringArrayArgument(Dictionary<string, ExpressionSyntax> args, string name)
+    {
+        if (!args.TryGetValue(name, out var expr)) return null;
+        return ArrayElements(expr, name).Select(e => e is LiteralExpressionSyntax { Token.Value: string s }
+            ? s
+            : throw new SchemaException($"UniversalRegisterAccess: Element von \"{name}\" muss ein String-Literal sein, war \"{e}\".")).ToList();
+    }
+
+    public static IReadOnlyList<int>? GetIntArrayArgument(Dictionary<string, ExpressionSyntax> args, string name)
+    {
+        if (!args.TryGetValue(name, out var expr)) return null;
+        return ArrayElements(expr, name).Select(e => EvaluateIntLiteral(e, name)).ToList();
+    }
+
+    private static IEnumerable<ExpressionSyntax> ArrayElements(ExpressionSyntax expr, string name) => expr switch
+    {
+        ImplicitArrayCreationExpressionSyntax a => a.Initializer.Expressions,
+        ArrayCreationExpressionSyntax { Initializer: { } init } => init.Expressions,
+        CollectionExpressionSyntax c => c.Elements.Select(el => el is ExpressionElementSyntax ee
+            ? ee.Expression
+            : throw new SchemaException($"UniversalRegisterAccess: \"{name}\": nur einfache Elemente erlaubt.")),
+        _ => throw new SchemaException($"UniversalRegisterAccess: Attribut-Argument \"{name}\" muss ein Array-Literal sein, war \"{expr}\"."),
+    };
+
+    private static double EvaluateDouble(ExpressionSyntax expr, string name) => expr switch
+    {
+        LiteralExpressionSyntax { Token.Value: int i } => i,
+        LiteralExpressionSyntax { Token.Value: double d } => d,
+        LiteralExpressionSyntax { Token.Value: float f } => f,
+        PrefixUnaryExpressionSyntax { OperatorToken.Text: "-" } prefix => -EvaluateDouble(prefix.Operand, name),
+        _ => throw new SchemaException($"UniversalRegisterAccess: Attribut-Argument \"{name}\" muss ein Zahl-Literal sein, war \"{expr}\"."),
+    };
+
     private static int EvaluateIntLiteral(ExpressionSyntax expr, string name) => expr switch
     {
         LiteralExpressionSyntax { Token.Value: int i } => i,

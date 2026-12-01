@@ -41,6 +41,9 @@ public sealed class RegisterDef
     public int? Max { get; init; }
     public string? DisplayOverride { get; init; }
     public RegisterKind Kind { get; init; } = RegisterKind.Output; // holding registers only
+    public BacnetObjectDef? Bacnet { get; init; }      // [BacnetObject]
+    public BacnetAlarmDef? BacnetAlarm { get; init; }  // [BacnetAlarm]
+    public BacnetTrendDef? BacnetTrend { get; init; }  // [BacnetTrend]
 
     public bool IsSigned => ValueKind is RegisterValueKind.Int16 or RegisterValueKind.Int32;
 
@@ -60,3 +63,31 @@ public sealed class RegisterDef
 }
 
 public sealed record RegionDef(string Name, string? Title, IReadOnlyList<RegisterDef> Registers);
+
+public sealed record BacnetObjectDef(
+    BacnetObjectType Type,
+    int Instance,
+    string? Name,
+    string? Units,
+    double Scale,
+    double Offset,
+    double CovIncrement,
+    double RelinquishDefault,
+    IReadOnlyList<string>? States,
+    IReadOnlyList<int>? StateValues,
+    string? ActiveText,
+    string? InactiveText,
+    string? FaultRegister,
+    string? FaultReliability);
+
+public sealed record BacnetAlarmDef(
+    int NotificationClass,
+    double? HighLimit,
+    double? LowLimit,
+    double Deadband,
+    int TimeDelay,
+    int AlarmValue,
+    IReadOnlyList<int>? AlarmStates,
+    bool Event);
+
+public sealed record BacnetTrendDef(int Instance, string? Name, int IntervalS, int Records);
